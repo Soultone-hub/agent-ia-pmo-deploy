@@ -67,6 +67,8 @@ services:
       retries: 3
 
   # ─── Frontend React (Nginx, production) ─────────────────────────────────────
+  # Plus exposé directement : c'est Caddy (ci-dessous) qui sert le trafic public
+  # et termine le TLS. Le frontend reste accessible en interne sur le port 80.
   frontend:
     build:
       context: ./frontend-react
@@ -77,12 +79,36 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    expose:
+      - "80"                 # interne uniquement (Caddy y accède via le réseau Docker)
+
+  # ─── Caddy — façade HTTPS automatique (gratuit, Let's Encrypt) ──────────────
+  # SITE_ADDRESS pilote le mode (voir .env) :
+  #   - ":80"                 → HTTP simple sur l'IP du VPS (pour tester sans domaine)
+  #   - "pilotia.duckdns.org" → HTTPS automatique (certificat obtenu tout seul)
+  caddy:
+    image: caddy:2-alpine
+    container_name: pmo_caddy
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
-      - "80:80"              # Accès via http://localhost
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificats TLS persistants (ne pas perdre !)
+      - caddy_config:/config
 
 # ─── Volumes persistants ────────────────────────────────────────────────────
 volumes:
   postgres_data:
     driver: local
   chroma_data:
+    driver: local
+  caddy_data:
+    driver: local
+  caddy_config:
     driver: local

@@ -76,10 +76,38 @@ docker compose up --build -d
 
 ---
 
-## Sécurité (à faire avant la mise en ligne réelle)
+## HTTPS gratuit, sans acheter de domaine (DuckDNS + Caddy)
 
-- **HTTPS** : ajouter un domaine + reverse-proxy Caddy/Traefik (certificat SSL auto).
-  Indispensable : cookies `httpOnly` d'auth + données personnelles (RGPD).
+Le `docker-compose.yml` inclut **Caddy** en façade : il obtient et renouvelle un
+certificat TLS Let's Encrypt **automatiquement et gratuitement**. Un seul réglage,
+la variable `SITE_ADDRESS` dans `.env` :
+
+### Mode test (sans domaine)
+```env
+SITE_ADDRESS=:80
+FRONTEND_URL=http://IP_PUBLIQUE_DU_VPS
+```
+→ accessible en HTTP sur `http://IP_PUBLIQUE_DU_VPS`.
+
+### Mode HTTPS avec un sous-domaine DuckDNS (gratuit)
+1. Aller sur https://www.duckdns.org, se connecter (compte Google/GitHub).
+2. Créer un sous-domaine, ex. `pilotia` → `pilotia.duckdns.org`.
+3. Dans le champ « current ip », mettre l'**IP publique du VPS**, puis *update ip*.
+4. Sur le VPS, modifier `.env` :
+   ```env
+   SITE_ADDRESS=pilotia.duckdns.org
+   FRONTEND_URL=https://pilotia.duckdns.org
+   ```
+5. Relancer : `docker compose up -d`
+→ HTTPS automatique sur `https://pilotia.duckdns.org` (le cert s'obtient en ~30 s).
+
+> Le volume `caddy_data` conserve les certificats — ne pas le supprimer.
+
+## Autres points de sécurité
+
 - **Fermer le port 5432** : retirer le mapping `ports: "5432:5432"` du service `db`
   dans `docker-compose.yml` (Postgres n'a pas besoin d'être exposé sur internet).
+- **Le port 8000 (backend)** reste exposé pour le debug ; le retirer une fois en prod
+  (le trafic public passe par Caddy → frontend → backend en interne).
 - Ne jamais commiter le fichier `.env` (déjà protégé par `.gitignore`).
+- En mode HTTPS, ouvrir le **port 443** dans la Security List Oracle Cloud.

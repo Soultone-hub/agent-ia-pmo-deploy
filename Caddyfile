@@ -1,0 +1,20 @@
+# Caddy — reverse proxy + HTTPS automatique
+# {$SITE_ADDRESS} est injecté depuis la variable d'environnement (voir .env) :
+#   SITE_ADDRESS=:80                   → HTTP simple sur l'IP (test sans domaine)
+#   SITE_ADDRESS=pilotia.duckdns.org   → HTTPS automatique (Let's Encrypt)
+#
+# Caddy obtient et renouvelle le certificat TLS tout seul dès qu'un vrai nom de
+# domaine est fourni. Aucune autre modification nécessaire.
+
+{$SITE_ADDRESS} {
+	# Tout le trafic est transmis au conteneur frontend (nginx),
+	# qui sert le SPA React et relaie /api/* vers le backend FastAPI.
+	reverse_proxy frontend:80
+
+	# Autorise l'upload de documents volumineux (cohérent avec nginx : 25 Mo)
+	request_body {
+		max_size 25MB
+	}
+
+	encode gzip
+}
