@@ -1,0 +1,6 @@
+[submodule "backend_FastAPI/agent-ia-pmo"]
+	path = backend_FastAPI/agent-ia-pmo
+	url = https://github.com/Soultone-hub/agent-ai-pmo.git
+[submodule "frontend-react"]
+	path = frontend-react
+	url = https://github.com/Soultone-hub/ai-pmo-frontend.git

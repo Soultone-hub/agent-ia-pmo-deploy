@@ -1,0 +1,88 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Agent IA PMO — Infrastructure Docker complète
+# Démarrage : docker compose up --build
+# Arrêt     : docker compose down
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ─── Base de données PostgreSQL ─────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: pmo_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pmo_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pmo_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pmo_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"          # Accessible depuis votre machine pour debug
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pmo_user} -d ${POSTGRES_DB:-pmo_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Backend FastAPI ─────────────────────────────────────────────────────────
+  # Note : ChromaDB est utilisé en mode EMBARQUÉ (PersistentClient sur CHROMA_PATH),
+  # le backend ne se connecte pas à un serveur Chroma — d'où l'absence de service dédié.
+  backend:
+    build:
+      context: ./backend_FastAPI/agent-ia-pmo
+      dockerfile: Dockerfile
+      target: production
+    container_name: pmo_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pmo_user}:${POSTGRES_PASSWORD:-pmo_password}@db:5432/${POSTGRES_DB:-pmo_db}
+      CHROMA_PATH: /app/chroma_db
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      # Base des liens d'e-mail (vérification/reset) → frontend Nginx sur le port 80
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@pilotia.com}
+    volumes:
+      - chroma_data:/app/chroma_db   # Partage du volume ChromaDB
+    ports:
+      - "8000:8000"
+    healthcheck:
+      # Python plutôt que curl (absent de l'image de prod) ; start_period long
+      # car le chargement des modèles (spaCy lg + embeddings) prend du temps.
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+
+  # ─── Frontend React (Nginx, production) ─────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend-react
+      dockerfile: Dockerfile
+      target: production
+    container_name: pmo_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"              # Accès via http://localhost
+
+# ─── Volumes persistants ────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+    driver: local
+  chroma_data:
+    driver: local

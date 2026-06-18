@@ -1,0 +1,33 @@
+# ─── Secrets — NE JAMAIS COMMITER ───────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# ─── Python / Backend ───────────────────────────────────────────────────────
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+chroma_db/
+models_cache/
+*.safetensors
+*.log
+debug_*.txt
+
+# ─── Node / Frontend ────────────────────────────────────────────────────────
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# ─── Bases de données locales ───────────────────────────────────────────────
+*.db
+*.sqlite3
+
+# ─── Éditeurs / OS ──────────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
